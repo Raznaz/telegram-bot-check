@@ -6,7 +6,7 @@ import { DEFAULT_LANG, type Lang } from "../i18n.js";
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   chat_id INTEGER PRIMARY KEY,
-  lang TEXT NOT NULL DEFAULT 'uk' CHECK (lang IN ('uk', 'ru'))
+  lang TEXT NOT NULL DEFAULT 'uk' CHECK (lang IN ('uk', 'ru', 'en'))
 );
 CREATE TABLE IF NOT EXISTS subscriptions (
   chat_id INTEGER NOT NULL REFERENCES users(chat_id) ON DELETE CASCADE,
@@ -22,6 +22,36 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT NOT NULL
 );
 `;
+
+/**
+ * Миграция: в базах до появления английского CHECK разрешал только uk/ru, а SQLite не умеет менять CHECK,
+ * поэтому таблицу пересоздаём. Внешние ключи на это время выключены: иначе DROP каскадно удалил бы подписки.
+ */
+function migrateUsersLangCheck(db: DatabaseSync): void {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() as
+    | { sql: string }
+    | undefined;
+  if (!row || row.sql.includes("'en'")) return;
+
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
+    db.exec(`
+BEGIN;
+CREATE TABLE users_new (
+  chat_id INTEGER PRIMARY KEY,
+  lang TEXT NOT NULL DEFAULT 'uk' CHECK (lang IN ('uk', 'ru', 'en'))
+);
+INSERT INTO users_new (chat_id, lang) SELECT chat_id, lang FROM users;
+DROP TABLE users;
+ALTER TABLE users_new RENAME TO users;
+COMMIT;`);
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
+}
 
 export const MAX_SUBSCRIPTIONS = 10;
 
@@ -39,6 +69,7 @@ export class Store {
     const db = new DatabaseSync(path);
     db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
     db.exec(SCHEMA);
+    migrateUsersLangCheck(db);
     const store = new Store(db);
     // Миграция: базы, созданные до появления флага, но уже с историей, считаются засеянными.
     if (!store.isSeeded() && store.seenCount() > 0) store.markSeeded();

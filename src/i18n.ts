@@ -1,14 +1,14 @@
-export type Lang = "uk" | "ru";
-export const LANGS: readonly Lang[] = ["uk", "ru"];
+export const LANGS = ["uk", "ru", "en"] as const;
+export type Lang = (typeof LANGS)[number];
 export const DEFAULT_LANG: Lang = "uk";
-export const isLang = (v: string): v is Lang => v === "uk" || v === "ru";
+export const isLang = (v: string): v is Lang => (LANGS as readonly string[]).includes(v);
 
 const dict = {
   uk: {
     start:
       "💧 Привіт! Я повідомляю про відключення води в Ужгороді (за даними voda.uz.ua).\n\n" +
       "/subscribe <вулиця> — стежити за вулицею чи районом (достатньо кореня слова, напр. «Мартин»)\n" +
-      "/unsubscribe <вулиця> — відписатись\n/list — мої підписки\n/schedule — актуальні відключення\n/history — історія відключень\n/lang uk|ru — мова",
+      "/unsubscribe <вулиця> — відписатись\n/list — мої підписки\n/schedule — актуальні відключення\n/history — історія відключень\n/lang uk|ru|en — мова",
     askSubscribe: "Напишіть назву вулиці чи району (достатньо кореня слова, напр. «Мартин»).",
     usageUnsubscribe: "Вкажіть, від чого відписатись: /unsubscribe Мартина",
     badKeyword: "Назва має бути від 3 до 50 символів.",
@@ -27,7 +27,7 @@ const dict = {
     periodButton: (days: number) => `${days} днів`,
     loadError: "Не вдалося отримати дані з voda.uz.ua, спробуйте пізніше.",
     langSet: "Мову змінено на українську.",
-    langUsage: "Використання: /lang uk або /lang ru",
+    langUsage: "Використання: /lang uk, /lang ru або /lang en",
     restored: "✅ Відновлено",
     active: "🚰 Відключення",
     more: "Детальніше",
@@ -39,7 +39,7 @@ const dict = {
     subsEmpty: "Підписок поки немає. Додайте вулицю чи район.",
     addButton: "➕ Додати",
     deleteButton: (k: string) => `🗑 ${k}`,
-    langButton: { uk: "Українська", ru: "Русская" },
+    langButton: { uk: "Українська", ru: "Русская", en: "English" },
     settingsHeader: "Налаштування. Мова інтерфейсу:",
     hint: "Не зрозумів повідомлення. Скористайтесь кнопками меню внизу або надішліть /start.",
     commands: {
@@ -56,7 +56,7 @@ const dict = {
     start:
       "💧 Привет! Я сообщаю об отключениях воды в Ужгороде (по данным voda.uz.ua).\n\n" +
       "/subscribe <улица> — следить за улицей или районом (достаточно корня слова, напр. «Мартин»)\n" +
-      "/unsubscribe <улица> — отписаться\n/list — мои подписки\n/schedule — актуальные отключения\n/history — история отключений\n/lang uk|ru — язык",
+      "/unsubscribe <улица> — отписаться\n/list — мои подписки\n/schedule — актуальные отключения\n/history — история отключений\n/lang uk|ru|en — язык",
     askSubscribe: "Напишите название улицы или района (достаточно корня слова, напр. «Мартин»).",
     usageUnsubscribe: "Укажите, от чего отписаться: /unsubscribe Мартина",
     badKeyword: "Название должно быть от 3 до 50 символов.",
@@ -75,7 +75,7 @@ const dict = {
     periodButton: (days: number) => `${days} дней`,
     loadError: "Не удалось получить данные с voda.uz.ua, попробуйте позже.",
     langSet: "Язык изменён на русский.",
-    langUsage: "Использование: /lang uk или /lang ru",
+    langUsage: "Использование: /lang uk, /lang ru или /lang en",
     restored: "✅ Восстановлено",
     active: "🚰 Отключение",
     more: "Подробнее",
@@ -87,7 +87,7 @@ const dict = {
     subsEmpty: "Подписок пока нет. Добавьте улицу или район.",
     addButton: "➕ Добавить",
     deleteButton: (k: string) => `🗑 ${k}`,
-    langButton: { uk: "Українська", ru: "Русская" },
+    langButton: { uk: "Українська", ru: "Русская", en: "English" },
     settingsHeader: "Настройки. Язык интерфейса:",
     hint: "Не понял сообщение. Воспользуйтесь кнопками меню внизу или отправьте /start.",
     commands: {
@@ -98,6 +98,54 @@ const dict = {
       schedule: "Актуальные отключения",
       history: "История отключений",
       lang: "Язык / настройки",
+    },
+  },
+  en: {
+    start:
+      "💧 Hi! I notify you about water outages in Uzhhorod (data from voda.uz.ua).\n\n" +
+      "/subscribe <street> — follow a street or district, in Ukrainian as on the site (a word stem is enough, e.g. “Мартин”)\n" +
+      "/unsubscribe <street> — unsubscribe\n/list — my subscriptions\n/schedule — current outages\n/history — outage history\n/lang uk|ru|en — language",
+    askSubscribe: "Send a street or district name, in Ukrainian as on the site (a word stem is enough, e.g. “Мартин”).",
+    usageUnsubscribe: "Say what to unsubscribe from: /unsubscribe Мартина",
+    badKeyword: "The name must be 3 to 50 characters long.",
+    tooMany: "Too many subscriptions (10 max). Remove some with /unsubscribe.",
+    subscribed: (k: string) => `✅ Following “${k}”.`,
+    unsubscribed: (k: string) => `🗑 Subscription “${k}” removed.`,
+    notFound: (k: string) => `No subscription “${k}”.`,
+    listEmpty: "No subscriptions. Add one: /subscribe Мартина",
+    listHeader: "Your subscriptions:",
+    scheduleNone: "No current outages 👍",
+    scheduleHeader: "Current outages:",
+    historyPick: "Which period of outage history should I show for your subscriptions?",
+    historyNoSubs: "History is built from your subscriptions, and you have none yet. Add one: /subscribe Мартина",
+    historyEmpty: (days: number) => `No outages for your subscriptions in the last ${days} days.`,
+    historyHeader: (days: number, count: number) => `📜 History for the last ${days} days (${count}):`,
+    periodButton: (days: number) => `${days} days`,
+    loadError: "Could not fetch data from voda.uz.ua, please try again later.",
+    langSet: "Language changed to English.",
+    langUsage: "Usage: /lang uk, /lang ru or /lang en",
+    restored: "✅ Restored",
+    active: "🚰 Outage",
+    more: "Details",
+    menuHistory: "📜 History",
+    menuSchedule: "🚰 Current",
+    menuSubscriptions: "🔔 Subscriptions",
+    menuSettings: "⚙️ Settings",
+    subsHeader: "Your subscriptions. Tap to delete:",
+    subsEmpty: "No subscriptions yet. Add a street or district.",
+    addButton: "➕ Add",
+    deleteButton: (k: string) => `🗑 ${k}`,
+    langButton: { uk: "Українська", ru: "Русская", en: "English" },
+    settingsHeader: "Settings. Interface language:",
+    hint: "I didn't get that. Use the menu buttons below or send /start.",
+    commands: {
+      start: "Start and show the menu",
+      subscribe: "Follow a street or district",
+      unsubscribe: "My subscriptions / unsubscribe",
+      list: "List subscriptions",
+      schedule: "Current outages",
+      history: "Outage history",
+      lang: "Language / settings",
     },
   },
 } as const;
