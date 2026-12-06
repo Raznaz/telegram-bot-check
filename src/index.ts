@@ -16,10 +16,11 @@ const shutdown = () => {
 process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);
 
-// Меню команд Telegram: украинский по умолчанию, русский для клиентов с русским интерфейсом.
+// Меню команд Telegram: украинский по умолчанию, русский и английский для клиентов с таким интерфейсом.
 try {
   await bot.api.setMyCommands(commandList("uk"));
   await bot.api.setMyCommands(commandList("ru"), { language_code: "ru" });
+  await bot.api.setMyCommands(commandList("en"), { language_code: "en" });
 } catch (err) {
   console.error("setMyCommands failed:", err);
 }

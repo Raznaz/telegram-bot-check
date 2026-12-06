@@ -1,6 +1,7 @@
 // Проверка без Telegram: парсер на живом сайте + база + сопоставление подписок + форматирование.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store, MAX_SUBSCRIPTIONS } from "../src/db/index.js";
@@ -8,7 +9,7 @@ import { formatOutage, matchesKeyword } from "../src/notify.js";
 import { formatHistoryEntry, formatKyivDay, splitMessages } from "../src/commands/history.js";
 import { buildSettingsScreen } from "../src/commands/lang.js";
 import { buildSubscriptionsScreen, findByHash, keywordHash } from "../src/commands/subscriptions.js";
-import { LANGS } from "../src/i18n.js";
+import { LANGS, isLang, t } from "../src/i18n.js";
 import { commandList, isMenuLabel, menuAction, menuLabels, type MenuAction } from "../src/menu.js";
 import type { Outage } from "../src/parser/types.js";
 import { fetchOutages, fetchOutagesSince } from "../src/parser/voda-uz.js";
@@ -125,6 +126,9 @@ try {
   assert.equal(s.getLang(1), "uk");
   s.setLang(1, "ru");
   assert.equal(s.getLang(1), "ru");
+  s.setLang(1, "en");
+  assert.equal(s.getLang(1), "en");
+  s.setLang(1, "ru");
   assert.ok(s.addSubscription(1, "мартина") && s.addSubscription(1, "мартина"), "подписка идемпотентна");
   assert.deepEqual(s.listSubscriptions(1), ["мартина"]);
   for (let i = 1; i < MAX_SUBSCRIPTIONS; i++) s.addSubscription(1, `ключ${i}`);
@@ -147,7 +151,35 @@ try {
   const legacy = Store.open(join(dir, "legacy.db"));
   legacy.markSeen("1", "active");
   assert.equal(Store.open(join(dir, "legacy.db")).isSeeded(), true, "миграция: база с историей засеяна");
+
+  // Миграция: база со старым CHECK (только uk/ru) принимает en, а пользователи и подписки сохраняются.
+  const oldPath = join(dir, "old.db");
+  const old = new DatabaseSync(oldPath);
+  old.exec(`
+CREATE TABLE users (chat_id INTEGER PRIMARY KEY, lang TEXT NOT NULL DEFAULT 'uk' CHECK (lang IN ('uk', 'ru')));
+CREATE TABLE subscriptions (chat_id INTEGER NOT NULL REFERENCES users(chat_id) ON DELETE CASCADE, keyword TEXT NOT NULL, PRIMARY KEY (chat_id, keyword));
+INSERT INTO users VALUES (7, 'ru');
+INSERT INTO subscriptions VALUES (7, 'мартина');`);
+  old.close();
+  const migrated = Store.open(oldPath);
+  assert.equal(migrated.getLang(7), "ru", "миграция сохраняет язык");
+  assert.deepEqual(migrated.listSubscriptions(7), ["мартина"], "миграция сохраняет подписки");
+  migrated.setLang(7, "en");
+  assert.equal(migrated.getLang(7), "en", "после миграции английский принимается");
+  migrated.deleteUser(7);
+  assert.equal(migrated.listSubscriptions(7).length, 0, "после миграции каскад работает");
+  assert.equal(Store.open(oldPath).getLang(7), "uk", "повторное открытие без ошибок");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
+
+// Языки: у каждого полный набор строк и меню команд, isLang знает все.
+const keys = (l: (typeof LANGS)[number]) => Object.keys(t(l)).sort().join();
+for (const l of LANGS) {
+  assert.ok(isLang(l), `isLang(${l})`);
+  assert.equal(keys(l), keys("uk"), `набор строк ${l} совпадает с uk`);
+  assert.equal(Object.keys(t(l).commands).sort().join(), Object.keys(t("uk").commands).sort().join(), `команды ${l}`);
+  assert.deepEqual(Object.keys(t(l).langButton).sort(), [...LANGS].sort(), `кнопки языков ${l}`);
+}
+assert.ok(!isLang("de"), "неизвестный язык");
 console.log("OK");

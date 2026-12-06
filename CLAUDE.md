@@ -18,14 +18,14 @@ npm run check    # no-Telegram smoke test: scripts/check.ts
 
 ## Architecture
 
-Telegram bot (grammY, ESM, strict TS) that notifies users about water outages in Uzhhorod from https://voda.uz.ua/. User-facing text is Ukrainian by default, Russian via `/lang ru` (`src/i18n.ts`; every new message needs both `uk` and `ru` entries).
+Telegram bot (grammY, ESM, strict TS) that notifies users about water outages in Uzhhorod from https://voda.uz.ua/. User-facing text is Ukrainian by default, Russian via `/lang ru`, English via `/lang en` (`src/i18n.ts`; every new message needs `uk`, `ru` and `en` entries; the supported languages are the `LANGS` tuple).
 
 Data flow, which spans several files:
 
 1. `src/parser/voda-uz.ts` — the site is WordPress, so it uses the REST API (`/wp/v2/posts`), **not HTML scraping**. Posts are treated as outages by a regex on the *title*; a `(відновлено|виконано|завершено)` suffix in the title means `status: "restored"`. `fetchOutages()` has a 5-minute in-memory cache (`force=true` bypasses it; only the scheduler does that) so user commands don't hit the site. Dates are taken from `date_gmt`.
 2. `src/scheduler.ts` — polls every `POLL_INTERVAL_MIN`, with exponential backoff on failure (cap 4h). It diffs against `seen_outages` (id -> status); a new id or a status change is an event. First run only seeds (flag in DB via `isSeeded`/`markSeeded`) and sends nothing. `markSeen` is done *before* sending on purpose (prefer a lost notification over duplicates after restarts).
 3. `src/notify.ts` — matches an event to subscribers by case-insensitive **substring** of the keyword in title+body (users subscribe by street/district stem, e.g. "мартин", because the site text inflects names). A 403 from Telegram deletes that user (cascades to subscriptions).
-4. `src/db/index.ts` — `Store` wraps `node:sqlite`; schema is an inline SQL string (no migrations — changing it needs an explicit migration for existing DB files). Tables: `users(lang)`, `subscriptions(chat_id, keyword)`, `seen_outages`, plus the seeded flag.
+4. `src/db/index.ts` — `Store` wraps `node:sqlite`; schema is an inline SQL string (no migration framework — changing it needs an explicit migration for existing DB files; see `migrateUsersLangCheck`, which rebuilds `users` because SQLite can't alter a `CHECK`, and the `lang` CHECK must list every language in `LANGS`). Tables: `users(lang)`, `subscriptions(chat_id, keyword)`, `seen_outages`, plus the seeded flag.
 5. `src/bot.ts` + `src/commands/*` — one `registerX(bot, store)` per command. A middleware in `bot.ts` ignores non-private chats and auto-creates the user, so handlers can rely on `store.getLang(ctx.chat.id)`. `/schedule` reuses `fetchOutages`/`formatOutage`/`matchesKeyword`.
 
 `src/index.ts` wires config -> Store -> bot -> scheduler and handles SIGINT/SIGTERM.
